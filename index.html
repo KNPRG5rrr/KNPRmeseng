@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Мессенджер с ручным ID</title>
+<style>
+body { font-family: Arial; background:#f0f2f5; display:flex; justify-content:center; padding-top:30px; }
+#container { width:600px; background:white; border-radius:10px; padding:20px; box-shadow:0 4px 10px rgba(0,0,0,0.1);}
+#chat { border:1px solid #ccc; height:200px; overflow-y:scroll; padding:10px; margin-bottom:10px; border-radius:5px; background:#fafafa;}
+input, button { padding:5px; margin-right:5px; border-radius:5px; border:1px solid #ccc;}
+video { width:280px; margin:5px; border-radius:5px; border:1px solid #ccc;}
+#videos { display:flex; }
+</style>
+</head>
+<body>
+<div id="container">
+<h2>Мессенджер с ручным ID</h2>
+<div>
+Ваш ник: <input id="myId" placeholder="Введите ваш ник"><br><br>
+Подключиться к пользователю: <input id="peerId" placeholder="Ник собеседника"><button onclick="connectPeer()">Подключиться</button>
+</div>
+<div id="chat"></div>
+<input id="msg" placeholder="Сообщение"><button onclick="sendMessage()">Отправить</button>
+<hr>
+<div id="videos">
+<video id="myVideo" autoplay muted></video>
+<video id="userVideo" autoplay></video>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+<script>
+let myStream;
+let peer;
+
+// Получение камеры и микрофона
+navigator.mediaDevices.getUserMedia({video:true, audio:true})
+.then(stream => {
+    myStream = stream;
+    document.getElementById('myVideo').srcObject = stream;
+}).catch(err => alert('Ошибка доступа к камере/микрофону: ' + err));
+
+// Подключение к серверу PeerJS после того, как пользователь введёт свой ник
+function initPeer() {
+    const myIdValue = document.getElementById('myId').value.trim();
+    if(!myIdValue) return alert('Введите ваш ник!');
+
+    peer = new Peer(myIdValue, {
+        host: '0.peerjs.com',
+        port: 443,
+        secure: true
+    });
+
+    peer.on('open', id => {
+        console.log('Подключено как: ' + id);
+    });
+
+    peer.on('connection', conn => {
+        conn.on('data', data => {
+            const chat = document.getElementById('chat');
+            chat.innerHTML += "<p>" + data.sender + ": " + data.msg + "</p>";
+            chat.scrollTop = chat.scrollHeight;
+        });
+    });
+
+    peer.on('call', c => {
+        c.answer(myStream);
+        c.on('stream', remoteStream => {
+            document.getElementById('userVideo').srcObject = remoteStream;
+        });
+    });
+}
+
+// Подключение к другому пользователю
+function connectPeer(){
+    const peerIdValue = document.getElementById('peerId').value.trim();
+    const myIdValue = document.getElementById('myId').value.trim();
+
+    if(!peer) initPeer();
+    if(!peerIdValue || !myIdValue) return alert('Введите ник и собеседника!');
+
+    const conn = peer.connect(peerIdValue);
+    conn.on('open', () => alert('Подключение установлено!'));
+    conn.on('data', data => {
+        const chat = document.getElementById('chat');
+        chat.innerHTML += "<p>" + data.sender + ": " + data.msg + "</p>";
+        chat.scrollTop = chat.scrollHeight;
+    });
+
+    const call = peer.call(peerIdValue, myStream);
+    call.on('stream', remoteStream => {
+        document.getElementById('userVideo').srcObject = remoteStream;
+    });
+
+    window.conn = conn; // сохраняем соединение глобально для отправки сообщений
+}
+
+// Отправка сообщений
+function sendMessage(){
+    const msg = document.getElementById('msg').value;
+    const sender = document.getElementById('myId').value.trim();
+    if(!window.conn || !window.conn.open) return alert('Нет соединения!');
+    window.conn.send({sender: sender, msg: msg});
+    const chat = document.getElementById('chat');
+    chat.innerHTML += "<p>Вы: " + msg + "</p>";
+    chat.scrollTop = chat.scrollHeight;
+    document.getElementById('msg').value = "";
+}
+</script>
+</body>
+</html>
